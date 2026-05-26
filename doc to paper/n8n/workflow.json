@@ -1,0 +1,396 @@
+{
+  "name": "AI MCQ Question Paper Automation System",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-mcq-question-paper",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "7c3c1950-5f2b-43c2-a406-bb5c0fd193b0",
+      "name": "Webhook - Upload DOCX",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -760,
+        0
+      ],
+      "webhookId": "ai-mcq-question-paper-upload"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "binary-file-present",
+              "leftValue": "={{ Boolean($binary.file) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3b6f1a0f-cbd9-4f88-87db-fdf05265028d",
+      "name": "Validate DOCX Binary",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.FASTAPI_BASE_URL || 'http://localhost:8000') + '/upload' }}",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "file"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "3b3fb781-88de-46c4-a56a-fbe8ba3e93cb",
+      "name": "Send DOCX To FastAPI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -260,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "fastapi-success",
+              "leftValue": "={{ $json.statusCode >= 200 && $json.statusCode < 300 && $json.body.status === 'success' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3caf1404-c987-4abf-9f5c-6c8c47bedce2",
+      "name": "FastAPI Success?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "status",
+              "name": "status",
+              "type": "string",
+              "value": "success"
+            },
+            {
+              "id": "job-id",
+              "name": "job_id",
+              "type": "string",
+              "value": "={{ $json.body.job_id }}"
+            },
+            {
+              "id": "question-count",
+              "name": "question_count",
+              "type": "number",
+              "value": "={{ $json.body.question_count }}"
+            },
+            {
+              "id": "docx-link",
+              "name": "docx_download_url",
+              "type": "string",
+              "value": "={{ $json.body.files.docx.download_url }}"
+            },
+            {
+              "id": "pdf-link",
+              "name": "pdf_download_url",
+              "type": "string",
+              "value": "={{ $json.body.files.pdf.download_url }}"
+            },
+            {
+              "id": "docx-filename",
+              "name": "docx_filename",
+              "type": "string",
+              "value": "={{ $json.body.files.docx.filename }}"
+            },
+            {
+              "id": "pdf-filename",
+              "name": "pdf_filename",
+              "type": "string",
+              "value": "={{ $json.body.files.pdf.filename }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "75f72c9b-3ace-47c2-a188-912f5fb141b5",
+      "name": "Prepare Success Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "status",
+              "name": "status",
+              "type": "string",
+              "value": "error"
+            },
+            {
+              "id": "status-code",
+              "name": "statusCode",
+              "type": "number",
+              "value": "={{ $json.statusCode || 500 }}"
+            },
+            {
+              "id": "message",
+              "name": "message",
+              "type": "string",
+              "value": "={{ $json.body.detail || $json.statusMessage || 'FastAPI processing failed.' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a2c3b1a8-2c42-4e06-a08b-c8acf16476a1",
+      "name": "Prepare FastAPI Error",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "status",
+              "name": "status",
+              "type": "string",
+              "value": "error"
+            },
+            {
+              "id": "status-code",
+              "name": "statusCode",
+              "type": "number",
+              "value": 400
+            },
+            {
+              "id": "message",
+              "name": "message",
+              "type": "string",
+              "value": "No DOCX file was uploaded. Send multipart/form-data with the binary field name file."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c489c36c-37af-4e44-9401-977c2e6ec5c7",
+      "name": "Prepare Upload Error",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -260,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "d647e31d-c195-4bc2-b95f-040e8385404f",
+      "name": "Respond Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        520,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode || 500 }}"
+        }
+      },
+      "id": "3a1600f2-2488-463e-ad39-0d1418f3f65d",
+      "name": "Respond Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        520,
+        40
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook - Upload DOCX": {
+      "main": [
+        [
+          {
+            "node": "Validate DOCX Binary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate DOCX Binary": {
+      "main": [
+        [
+          {
+            "node": "Send DOCX To FastAPI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Upload Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send DOCX To FastAPI": {
+      "main": [
+        [
+          {
+            "node": "FastAPI Success?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FastAPI Success?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Success Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare FastAPI Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Success Response": {
+      "main": [
+        [
+          {
+            "node": "Respond Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare FastAPI Error": {
+      "main": [
+        [
+          {
+            "node": "Respond Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Upload Error": {
+      "main": [
+        [
+          {
+            "node": "Respond Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "versionId": "68be2537-d1c5-4f1a-9c69-d8e835f9400c",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "id": "ai-mcq-question-paper-automation",
+  "tags": [
+    {
+      "name": "document-automation"
+    },
+    {
+      "name": "fastapi"
+    }
+  ]
+}
+
